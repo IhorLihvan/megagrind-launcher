@@ -1,0 +1,6 @@
+/target
+Cargo.lock.bak
+*.part
+.env
+__pycache__/
+tools/pack.local.toml
