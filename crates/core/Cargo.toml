@@ -13,7 +13,17 @@ sha1.workspace = true
 sha2.workspace = true
 md-5.workspace = true
 tokio.workspace = true
-reqwest.workspace = true
+reqwest = { workspace = true, features = ["http2"] }
 tracing.workspace = true
 directories.workspace = true
 semver.workspace = true
+futures = "0.3.34"
+tokio-util = "0.7.20"
+zip = "9.9.0"
+flate2 = "1.1.11"
+tar = "0.4.46"
+tracing-subscriber = "0.3.23"
+tracing-appender = "0.2.5"
+self-replace = "1.5.1"
+sysinfo = "0.40.5"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }

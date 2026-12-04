@@ -12,3 +12,4 @@ path = "src/main.rs"
 megagrid-core = { path = "../core" }
 anyhow.workspace = true
 tokio.workspace = true
+tokio-util = "0.7.20"

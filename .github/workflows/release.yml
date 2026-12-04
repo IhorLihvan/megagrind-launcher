@@ -1,0 +1,52 @@
+name: release
+
+on:
+  push:
+    tags: ["launcher-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bin: megagrid-launcher.exe
+            asset: megagrid-launcher-windows-x64.exe
+          - os: ubuntu-latest
+            bin: megagrid-launcher
+            asset: megagrid-launcher-linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libgtk-3-dev
+
+      - name: Tag matches Cargo version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#launcher-v}"
+          ver=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
+          [ "$tag" = "$ver" ] || { echo "tag $tag != Cargo.toml $ver"; exit 1; }
+
+      - run: cargo test --workspace --release
+      - run: cargo build --release -p megagrid-launcher
+
+      - name: Package and hash
+        shell: bash
+        run: |
+          mkdir dist
+          cp "target/release/${{ matrix.bin }}" "dist/${{ matrix.asset }}"
+          cd dist
+          sha512sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha512"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

@@ -1,0 +1,18 @@
+[package]
+name = "megagrid-launcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "megagrid-launcher"
+path = "src/main.rs"
+
+[dependencies]
+megagrid-core = { path = "../core" }
+anyhow.workspace = true
+tokio.workspace = true
+tokio-util = "0.7.20"
+eframe = "0.38.0"
+open = "5.4.5"
+egui = "0.38.0"

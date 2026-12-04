@@ -1,18 +1,29 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+fn null_false<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(Option::<bool>::deserialize(d)?.unwrap_or(false))
+}
 
 /// Вказівник на збірку (`version.json`), завжди качається першим.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VersionInfo {
+    #[serde(default)]
     pub format: u32,
+    #[serde(alias = "version")]
     pub pack_version: String,
+    /// Якщо порожньо (формат KortelisyMine) — `manifest.json` поруч із `version.json`.
+    #[serde(default)]
     pub manifest_url: String,
     pub manifest_sha512: String,
-    pub min_launcher_version: String,
+    #[serde(default)]
+    pub min_launcher_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
+    #[serde(default)]
     pub format: u32,
+    #[serde(alias = "version")]
     pub pack_version: String,
     pub game: Game,
     #[serde(default)]
@@ -61,29 +72,37 @@ pub struct Profile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileType {
+    #[serde(alias = "modification")]
     Mod,
     Config,
     Resourcepack,
     Shaderpack,
+    #[serde(alias = "temp")]
     Other,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
+    #[serde(default)]
+    pub name: Option<String>,
     pub path: String,
+    #[serde(default)]
     pub size: u64,
     pub sha512: String,
     #[serde(default)]
     pub urls: Vec<String>,
-    #[serde(rename = "type")]
-    pub kind: FileType,
+    /// Старий формат: один URL.
     #[serde(default)]
+    pub url: Option<String>,
+    #[serde(rename = "type", default = "default_kind")]
+    pub kind: FileType,
+    #[serde(default, deserialize_with = "null_false")]
     pub optional: bool,
     /// Файл з `"profiles"` потрапляє лише в ці профілі; без поля — у всі.
     #[serde(default)]
     pub profiles: Option<Vec<String>>,
     /// CurseForge-файл із забороненим сторонім завантаженням.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_false")]
     pub manual: bool,
     #[serde(default)]
     pub source: Option<Source>,
@@ -97,7 +116,22 @@ pub enum Source {
     Github {},
 }
 
+fn default_kind() -> FileType {
+    FileType::Other
+}
+
 impl FileEntry {
+    /// Усі дзеркала: `urls` + застарілий `url`.
+    pub fn all_urls(&self) -> Vec<String> {
+        let mut v = self.urls.clone();
+        if let Some(u) = &self.url {
+            if !v.contains(u) {
+                v.push(u.clone());
+            }
+        }
+        v
+    }
+
     pub fn in_profile(&self, profile: &str) -> bool {
         self.profiles.as_ref().map_or(true, |p| p.iter().any(|x| x == profile))
     }
@@ -106,6 +140,22 @@ impl FileEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_legacy_kortelisymine() {
+        let json = r#"{"version":"1.2","files":[
+          {"name":"a","path":"mods/a.jar","url":"https://x/a.jar","sha512":"ab","type":"modification","optional":null},
+          {"name":"o","path":"options.txt","sha512":"cd","type":"temp","optional":true}],
+          "game":{"minecraft":"1.21.1","loader":"neoforge","loader_version":"21.1.267","java_major":21}}"#;
+        let m: Manifest = serde_json::from_str(json).unwrap();
+        assert_eq!(m.pack_version, "1.2");
+        assert_eq!(m.files[0].kind, FileType::Mod);
+        assert!(!m.files[0].optional);
+        assert_eq!(m.files[0].all_urls(), vec!["https://x/a.jar".to_string()]);
+        assert!(m.files[1].optional && m.files[1].size == 0);
+        let v: VersionInfo = serde_json::from_str(r#"{"version":"1.2","manifest_sha512":"x"}"#).unwrap();
+        assert!(v.manifest_url.is_empty());
+    }
 
     #[test]
     fn parses_spec_example() {
